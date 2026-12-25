@@ -113,21 +113,41 @@ from the spec in four places — each handled explicitly, not silently:
 | Spec assumption | Live behavior | Handling |
 |---|---|---|
 | `saleLocationType` is an integer enum 0–7 | v2 search returns **string names** (`"ExperiencesDevApiOnly"`, …) | `normalize_sale_location()` accepts int, string name, numeric string; canonical int everywhere else |
-| Search rows carry `rootPlaceId`/`universeName` | Both keys are **absent** in the v2 search payload | Game link renders when a place ID is known (details/watchlist seeds); otherwise the card shows a disabled gray “No game link” button with the reason. Place→universe→games bridge implemented for when IDs appear |
+| Search rows carry `rootPlaceId`/`universeName` | Both keys are **absent** in the v2 search payload (verified live again after the resolver patch: single-item GET and creator-scoped search also omit them) | Four-step resolver, cached per item in `resolved_via`: `search` (payload, if ever present) → `details` (single-item GET, new items only) → `games_bridge` (creator default) → `description` (`roblox.com/games/<id>` regex) → `unresolved`. Live after the patch: 10+ items resolved via description; creator defaults cached (see below) |
 | `isOffSale` is boolean | **`null`** in search rows | Normalized to 0; sold-out state derives from `unitsAvailableForConsumption == 0` / off-sale deadline |
-| `POST /v1/catalog/items/details` with an ID list just works | Requires the **XSRF handshake** (403 + `x-csrf-token`, retry with header); a bare ID list then returns `400 Invalid count` | Client performs the handshake once and treats details as best-effort enrichment: failures are logged in the poll summary and the cycle continues on search data (which already includes `collectibleItemId`, stock and price) |
+| `POST /v1/catalog/items/details` with an ID list just works | Requires the **XSRF handshake** (403 + `x-csrf-token`, retry with header); a bare ID list then returns `400 Invalid count` | Batch POST is used only as best-effort enrichment for new items (handshake once, failures logged, cycle continues on search data). The **resolver** uses the single-item GET instead — `GET /v1/catalog/items/{id}/details?itemType=Asset` (200 without XSRF; live payloads carry no place keys either — measured bucket 7/min, so the resolver caps at 6 calls per cycle, brand items first) |
 
 Also proven live: search limit `10/min` with `x-ratelimit-*` headers, HTTP 429
 on the details endpoint under burst, and the thumbnails API
 (`thumbnails.roblox.com/v1/assets`) returning completed stock icons used on
 cards.
 
+### Game-link resolution & brand tiers
+
+Every kept item gets `resolved_via` (first path that produced
+`root_place_id`): **search** payload → **details** single-item GET (new
+items only, capped at 6/cycle against the measured 7/min bucket, brand
+first) → **games_bridge** (creator default from creator-scoped search,
+cached in `creator_defaults`, refreshed ≤1×/30 min per creator, ≤3
+creators/cycle, missing-place creators first) → **description**
+(`roblox.com/games/<id>` regex) → **unresolved**. Previous resolutions are
+carried over between polls. Cards show a `via …` badge; unresolved cards
+render the gray disabled button (tooltip: `game not resolved — open catalog`).
+
+Brand classification is three-tier (`BRAND_NAME_PATTERNS` in
+`src/poller/filtering.py`): `brand_confirmed` (verified/licensed/watchlist)
+behaves as before; `brand_unverified` (passes the matrix + exclusions,
+brand-y creator/item name, no confirmed signal) is stored and shown in the
+**Unverified** tab (yellow pill, favorites desc) instead of being dropped;
+`generic` (hobby items) is stored but hidden from default tabs — visible
+only under **All** with the tier chips.
+
 ## HTTP API
 
 | Endpoint | Purpose |
 |---|---|
 | `GET /` | Web UI (Live Feed · New · Almost Gone · Watchlist · Sold Out · Settings) |
-| `GET /api/items?tab=feed\|new\|almost_gone\|watchlist\|sold_out\|all&q=&limit=&offset=` | Card payloads (stock %, claim method, catalog/game links, live status) |
+| `GET /api/items?tab=feed\|new\|watchlist\|unverified\|almost_gone\|sold_out\|all&q=&tier=&limit=&offset=` | Card payloads (stock %, claim method, catalog/game links, live status, `resolved_via`, `brand_tier`). `tab=unverified` = brand_unverified by favorites desc; `tab=all&tier=confirmed\|unverified\|generic` filters tiers; generic rows are hidden from default tabs |
 | `GET /api/stats` | Counts by status, watchlist size, last poll |
 | `POST /api/poll` | Run one poll cycle immediately |
 | `GET/POST /api/watchlist`, `DELETE /api/watchlist/{id}` | Manage creators (name and/or ID) |
@@ -182,7 +202,8 @@ ugc-monitor/
 ├── scripts/
 │   ├── seed_watchlist.py       # the 5 researched brand accounts
 │   └── run_poller.py           # standalone poller (--once / loop)
-├── tests/                      # offline pytest: filter matrix, brand filter, diff
+├── tests/                      # offline pytest: matrix, tiers, resolvers, diff
+├── docs/studio-qa.md           # in-Studio QA checklist for the Luau variant
 └── .github/workflows/poll.yml  # optional 5-min cloud poller + DB artifact
 ```
 
@@ -191,13 +212,16 @@ Schema notes: core tables follow the spec (`items`, `watchlist_creators`,
 `watchlist_creators` uses a surrogate `id` PK with nullable-unique
 `creator_id` (name-known seeds resolve IDs later), and `items` gains cache
 columns (`thumbnail_url`, `collectible_item_id`, `off_sale_deadline`,
-`universe_id`, `brand`) recovered from live payloads.
+`universe_id`, `brand`) recovered from live payloads, plus `resolved_via`
+(`search|details|games_bridge|description|unresolved`), `brand_tier`
+(`brand_confirmed|brand_unverified|generic`) and the `creator_defaults`
+cache table (30-min refresh, ≤3 creators/cycle) for the games bridge.
 
 ## Tests
 
 ```bash
 pip install -r requirements-dev.txt
-python -m pytest tests -q     # 56 offline tests, no network
+python -m pytest tests -q     # 79 offline tests, no network
 ```
 
 Coverage: full `saleLocationType` matrix in int **and** live string form,
@@ -206,7 +230,7 @@ exclusion regexes (incl. word-boundary non-matches), brand signals
 two-poll diff with a fake client (new-ID detection, no duplicates, details
 requested only for new IDs), went-limited and sold-out transitions firing
 exactly once, status boundaries (20% / ≤10 / <1h new / off-sale deadline),
-and the discrete-`limit` validation.
+the discrete-`limit` validation, three-tier brand classification, the Unverified tab ordering, and all four game-link resolver paths (details GET, creator bridge + 30-min cache, description regex, unresolved UI contract).
 
 ## Acceptance checklist (verified in this repo)
 
@@ -220,29 +244,34 @@ and the discrete-`limit` validation.
       in the first live page) plus licensed/watchlist signals.
 - [x] New-item detection across two consecutive polls (fake-client tests +
       live second poll).
-- [x] UI renders Live Feed, Watchlist and Almost Gone screens (web port
-      live; native Luau screens compile-checked, Studio QA pending).
+- [x] UI renders Live Feed, New, Watchlist, **Unverified**, Almost Gone,
+      Sold Out, All (with tier chips) and Settings screens (web port live;
+      native Luau screens compile-checked + statically audited — first
+      in-Studio run still pending, see `docs/studio-qa.md`).
 - [x] Cards show name, creator, stock remaining/total + progress, status
-      badge, catalog link, game link (when the payload carries a place ID —
-      see reality checks), claim method from the description.
+      badge, catalog link, game link from the 4-step resolver with a
+      `via details|creator|description|search` badge (gray “No game link”
+      with tooltip `game not resolved — open catalog` when unresolved),
+      claim method from the description.
 - [x] 429 handling reads `retry-after`, backs off, never crashes a cycle
       (observed live; unit-covered by design).
 - [x] README documents architecture choice and exact run commands.
 
 ## Publishing to GitHub
 
-This folder is a self-contained git repository (committed, `_refs/` and the
-SQLite DB excluded via `.gitignore`). To publish:
+Published: **https://github.com/verdeloco-sudo/ugc-monitor**
+(public, `main` branch; commits per fix: base app → game-link resolver →
+brand tiers → studio audit → this README).
 
 ```bash
-# 1. create an EMPTY repo named e.g. "ugc-monitor" on github.com (no README)
-git remote add origin https://github.com/<you>/ugc-monitor.git
-git push -u origin main
+git push -u origin main   # already configured; gh auth is set up with
+                          # repo + workflow scopes for .github/workflows/
 ```
 
-`.github/workflows/poll.yml` is included: enable Actions and add an optional
-`DISCORD_WEBHOOK_URL` repository secret; each scheduled run uploads a fresh
-`ugc_monitor.db` artifact.
+`.github/workflows/poll.yml` is active on the remote: enable Actions and
+add an optional `DISCORD_WEBHOOK_URL` repository secret; each scheduled
+run uploads a fresh `ugc_monitor.db` artifact. The SQLite DB and the
+cloned Stud UI kit (`_refs/`) are gitignored and never pushed.
 
 ## Sources
 
