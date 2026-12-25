@@ -50,15 +50,10 @@ local currentItems = {}
 local currentCreator = nil
 local intervalMinutes = nil -- learned from server meta; +/- buttons adjust from it
 
-gui:WaitForChild("Basculer").Event:Connect(function(open)
-	if open == true then
-		menu.Open()
-	elseif open == false then
-		menu.Close()
-	else
-		menu.Toggle()
-	end
-end)
+-- NOTE (studio audit): Motion.Window ALREADY connects gui.Basculer to
+-- menu.Toggle internally (StudMotion.luau, end of M.Window). Do not connect
+-- Basculer again here or every toggle would fire twice (open+close flicker).
+-- menu.Open() is called explicitly after the first data request below.
 
 -- ---------------------------------------------------------------------------
 -- helpers

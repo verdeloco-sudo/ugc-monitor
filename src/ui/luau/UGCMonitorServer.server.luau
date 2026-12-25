@@ -71,9 +71,11 @@ end
 local function validTab(tab)
 	return tab == "feed"
 		or tab == "new"
-		or tab == "almost_gone"
 		or tab == "watchlist"
+		or tab == "unverified"
+		or tab == "almost_gone"
 		or tab == "sold_out"
+		or tab == "all"
 end
 
 local function sendTo(player, tab)

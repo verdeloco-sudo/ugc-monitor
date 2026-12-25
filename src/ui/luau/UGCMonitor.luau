@@ -57,11 +57,14 @@ return function(UI, Icons, parent)
 	banner.Visible = false
 
 	-- Filter tabs: Chunky blue buttons, icon on top (IconLayout = "Top").
+	-- 7 tabs at 118px + 6px gap end at x=876, clear of Refresh (x=886).
+	-- (Audit fix: the previous 6x146px layout overlapped the Refresh button.)
 	local tabDefs = {
 		{ Name = "Onglet_LiveFeed", Tab = "feed", Text = "Live Feed", Icon = "Item/Gift/Green Gift 1st Outline", Theme = "blue" },
 		{ Name = "Onglet_New", Tab = "new", Text = "New", Icon = "Main/Star/Golden Star 1st Outline", Theme = "blue" },
-		{ Name = "Onglet_AlmostGone", Tab = "almost_gone", Text = "Almost Gone", Icon = "Item/Clock/Clock 1st Outline", Theme = "blue" },
 		{ Name = "Onglet_Watchlist", Tab = "watchlist", Text = "Watchlist", Icon = "Item/Shield/Shield 1st Outline", Theme = "blue" },
+		{ Name = "Onglet_Unverified", Tab = "unverified", Text = "Unverified", Icon = "Main/Magnifying Glass/Magnifying Glass 1st Outline", Theme = "blue" },
+		{ Name = "Onglet_AlmostGone", Tab = "almost_gone", Text = "Almost Gone", Icon = "Item/Clock/Clock 1st Outline", Theme = "blue" },
 		{ Name = "Onglet_SoldOut", Tab = "sold_out", Text = "Sold Out", Icon = "Item/Lock/Lock 1st Outline", Theme = "gray" },
 		{ Name = "Onglet_Settings", Tab = "settings", Text = "Settings", Icon = "Main/Settings/Settings 1 1st Outline", Theme = "yellow" },
 	}
@@ -71,11 +74,11 @@ return function(UI, Icons, parent)
 			Name = def.Name,
 			Style = "Chunky",
 			Theme = def.Theme,
-			Size = Vector2.new(146, 64),
-			Position = UDim2.fromOffset(14 + (i - 1) * 154, 12),
+			Size = Vector2.new(118, 64),
+			Position = UDim2.fromOffset(14 + (i - 1) * 124, 12),
 			AnchorPoint = Vector2.new(0, 0),
 			Text = def.Text,
-			FixedTextSize = 21,
+			FixedTextSize = 16,
 			Icon = Icons.Get(def.Icon),
 			IconLayout = "Top",
 			ZIndex = 6,
@@ -200,6 +203,7 @@ return function(UI, Icons, parent)
 		TextSize = 20,
 		Font = "Bold",
 	})
+	watchlistText.TextWrapped = true -- kit UI.Text does not wrap by default
 
 	return gui, win, {
 		Tabs = tabs,
