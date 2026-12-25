@@ -105,6 +105,8 @@ body::before{ /* pixel-block texture over the world */
 .theme-gray{--fond1:#E6EAF0;--fond2:#BEC4CE;--fond3:#96A0B0;--biseau:#5A626E;--bord:#1E2228;--texte:#282C34}
 .theme-orange{--fond1:#FEE082;--fond2:#F1BC5C;--fond3:#FB9030;--biseau:#B77A08;--bord:#4D2900;--texte:#2F2A0A}
 .theme-cash{--fond1:#EEFB3A;--fond2:#92F716;--fond3:#62EC12;--biseau:#3FA40A;--bord:#2B3400;--texte:#14170D}
+#tabs{flex:1}
+#tabs .tab-btn{flex:1 1 0;min-width:0;font-size:14px;padding-left:4px;padding-right:4px}
 .tab-btn.active{box-shadow:inset 0 -7px 0 var(--biseau), inset 0 3px 0 rgba(255,255,255,.55), 0 3px 0 var(--bord), 0 -4px 0 #FFD23F;transform:translateY(3px) scale(1.04)}
 
 /* ---------- pill timer ---------- */
@@ -148,6 +150,7 @@ body::before{ /* pixel-block texture over the world */
 .rarity{font-size:17px;font-weight:900;line-height:1;text-transform:uppercase;letter-spacing:.4px}
 .r-Legendary{background:linear-gradient(180deg,#FFE27A,#F5A215);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 2px 0 #0E0A18)}
 .r-Mythic{background:linear-gradient(180deg,#FF9AB0,#EE2F57);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 2px 0 #0E0A18)}
+.r-Epic{background:linear-gradient(180deg,#E2B0FF,#9A3EF0);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 2px 0 #0E0A18)}
 .r-Rare{background:linear-gradient(180deg,#84CAE8,#3D8EE0);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 2px 0 #0E0A18)}
 .r-Uncommon{background:linear-gradient(180deg,#C4F79A,#43C22E);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 2px 0 #0E0A18)}
 .r-Common{background:linear-gradient(180deg,#D9D7E3,#9691A0);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 2px 0 #0E0A18)}
@@ -237,6 +240,7 @@ body::before{ /* pixel-block texture over the world */
 
         <div id="feedView" class="scroll">
           <div class="chips" id="creatorChips" aria-label="Creator filters"></div>
+          <div class="chips" id="tierChips" aria-label="Brand tier filters" style="display:none"></div>
           <div id="cardList"></div>
         </div>
 
@@ -298,6 +302,8 @@ const ICON = {
   shield: '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round"><path d="M12 3l7 3v6c0 4.5-3 7.6-7 9-4-1.4-7-4.5-7-9V6z"/><path d="M9 11.8l2 2 4-4.3" stroke-linecap="round"/></svg>',
   xeye: '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M8.5 8.5l7 7M15.5 8.5l-7 7"/></svg>',
   sliders: '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h8M17 7h3M4 12h3M12 12h8M4 17h11M20 17h0"/><circle cx="14.5" cy="7" r="2.2" fill="#fff"/><circle cx="9.5" cy="12" r="2.2" fill="#fff"/><circle cx="17.5" cy="17" r="2.2" fill="#fff"/></svg>',
+  alert: '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5L21.5 20h-19z"/><path d="M12 10v4.2M12 17.3v.2"/></svg>',
+  grid: '<svg viewBox="0 0 24 24" fill="#fff"><rect x="3.5" y="3.5" width="7.5" height="7.5"/><rect x="13" y="3.5" width="7.5" height="7.5"/><rect x="3.5" y="13" width="7.5" height="7.5"/><rect x="13" y="13" width="7.5" height="7.5"/></svg>',
   play: '<svg viewBox="0 0 24 24" fill="#fff"><path d="M6 4l14 8-14 8z"/></svg>',
   tag: '<svg viewBox="0 0 24 24" fill="#fff"><path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9z"/><circle cx="8" cy="8" r="2" fill="#14170D"/></svg>',
   scroll: '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round"><rect x="5" y="3" width="14" height="18" rx="1"/><path d="M8.5 8h7M8.5 12h7M8.5 16h4"/></svg>'
@@ -307,13 +313,15 @@ const FALLBACK_ART = '<svg viewBox="0 0 96 96" aria-hidden="true"><g stroke="#0F
 const TABS = [
   { id: "feed", label: "Live Feed", icon: "gift", theme: "theme-blue" },
   { id: "new", label: "New", icon: "star", theme: "theme-blue" },
-  { id: "almost_gone", label: "Almost Gone", icon: "clock", theme: "theme-blue" },
   { id: "watchlist", label: "Watchlist", icon: "shield", theme: "theme-blue" },
+  { id: "unverified", label: "Unverified", icon: "alert", theme: "theme-blue" },
+  { id: "almost_gone", label: "Almost Gone", icon: "clock", theme: "theme-blue" },
   { id: "sold_out", label: "Sold Out", icon: "xeye", theme: "theme-gray" },
+  { id: "all", label: "All", icon: "grid", theme: "theme-gray" },
   { id: "settings", label: "Settings", icon: "sliders", theme: "theme-yellow" }
 ];
 
-const state = { tab: "feed", creator: null, items: [], stats: null, watchlist: [], seenPollAt: null };
+const state = { tab: "feed", creator: null, tier: null, items: [], stats: null, watchlist: [], seenPollAt: null };
 
 /* ---------------- sound (Motion.CreateSounds equivalent) ---------------- */
 let audioCtx = null;
@@ -403,6 +411,8 @@ function selectTab(id) {
   const isSettings = id === "settings";
   $("#feedView").style.display = isSettings ? "none" : "";
   $("#settingsView").classList.toggle("show", isSettings);
+  const tc = $("#tierChips");
+  if (tc) tc.style.display = id === "all" ? "" : "none";
   if (isSettings) { loadSettings(); loadWatchlist(); loadStatsPanel(); }
   else loadItems();
   fitWindow();
@@ -412,10 +422,14 @@ function selectTab(id) {
 function statusMeta(item) {
   if (item.status === "sold_out" || item.status === "ended")
     return { badge: "SOLD OUT", badgeClass: "out", rarity: "Common", rarityLabel: item.status === "ended" ? "Ended" : "Sold out" };
+  if (item.brand_tier === "brand_unverified")
+    return { badge: "UNVERIFIED", badgeClass: "new", rarity: "Epic", rarityLabel: "Unverified brand?" };
   if (item.status === "almost_gone")
     return { badge: "LOW STOCK", badgeClass: "low", rarity: "Mythic", rarityLabel: "Almost gone" };
   if (item.brand)
     return { badge: "BRAND", badgeClass: "new", rarity: "Legendary", rarityLabel: "Brand drop" };
+  if (item.brand_tier === "generic")
+    return { badge: "GENERIC", badgeClass: "out", rarity: "Common", rarityLabel: "Generic" };
   if (item.status === "new")
     return { badge: "NEW", badgeClass: "new", rarity: "Rare", rarityLabel: "New drop" };
   return { badge: "LIVE", badgeClass: "new", rarity: "Uncommon", rarityLabel: "Live" };
@@ -558,10 +572,27 @@ async function fetchJSON(url, opts) {
   if (!res.ok) throw new Error("HTTP " + res.status + " " + url);
   return res.json();
 }
+function renderTierChips() {
+  const box = $("#tierChips");
+  if (!box) return;
+  box.replaceChildren();
+  [["all", "All tiers"], ["confirmed", "Confirmed"], ["unverified", "Unverified"], ["generic", "Generic"]].forEach(([val, label]) => {
+    const chip = studButton("theme-blue", null, label, true);
+    if ((state.tier || "all") === val) chip.style.boxShadow += ", 0 -4px 0 #FFD23F";
+    chip.addEventListener("click", () => {
+      state.tier = val === "all" ? null : val;
+      renderTierChips();
+      loadItems();
+    });
+    box.appendChild(chip);
+  });
+}
 async function loadItems() {
   const list = $("#cardList");
   try {
-    const data = await fetchJSON("/api/items?tab=" + encodeURIComponent(state.tab) + "&limit=250");
+    let url = "/api/items?tab=" + encodeURIComponent(state.tab) + "&limit=250";
+    if (state.tab === "all" && state.tier) url += "&tier=" + encodeURIComponent(state.tier);
+    const data = await fetchJSON(url);
     state.items = data.items || [];
     state.backendDown = false;
   } catch (e) {
@@ -733,6 +764,7 @@ function init() {
     fitWindow();
   });
 
+  renderTierChips();
   loadAll();
 }
 function selectTabSilent(id) {

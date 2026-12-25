@@ -234,6 +234,39 @@ def is_brand_target(
 
 
 # ---------------------------------------------------------------------------
+# Three-tier brand classification (Fix 2)
+# ---------------------------------------------------------------------------
+# brand_confirmed  — verified badge / licensed / watchlist (unchanged signals)
+# brand_unverified — passes matrix+exclusions, no confirmed signal, but the
+#                    creator or item name looks brand-y (new sponsor without
+#                    a verified badge). Surfaced in its own tab, never dropped.
+# generic          — passes matrix+exclusions but reads as a hobby item:
+#                    no signals, no brand-y tokens. Stored, hidden from
+#                    default tabs, visible under All -> Generic.
+BRAND_NAME_PATTERN_TEXT = r"(?i)(official|™|®|LLC|Inc\.|Studio|TEENS|×|x\s)"
+BRAND_NAME_PATTERNS = [re.compile(BRAND_NAME_PATTERN_TEXT)]
+
+
+def _brand_y(text) -> bool:
+    return any(pat.search(text or "") for pat in BRAND_NAME_PATTERNS)
+
+
+def is_brand_y_name(item) -> bool:
+    """Creator-name or item-name brand-y token heuristic (extendable list)."""
+    if _brand_y(item.get("creator_name") or item.get("creatorName")):
+        return True
+    return _brand_y(item.get("name"))
+
+
+def classify_brand_tier(item, watchlist_ids=(), watchlist_names_lower=()) -> str:
+    if is_brand_target(item, watchlist_ids, watchlist_names_lower):
+        return "brand_confirmed"
+    if is_brand_y_name(item):
+        return "brand_unverified"
+    return "generic"
+
+
+# ---------------------------------------------------------------------------
 # Full pass/fail pipeline
 # ---------------------------------------------------------------------------
 def evaluate_item(
@@ -279,6 +312,7 @@ def filter_items(
             continue
         keep, reasons, brand = evaluate_item(item, ids, names)
         item["brand"] = 1 if brand else 0
+        item["brand_tier"] = classify_brand_tier(item, ids, names)
         if keep:
             kept.append(item)
         else:

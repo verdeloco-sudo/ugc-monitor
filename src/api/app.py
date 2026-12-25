@@ -84,6 +84,11 @@ def serialize_item(
             brand = True
     root_place_id = row.get("root_place_id")
     frac = stock_fraction(row)
+    tier = row.get("brand_tier")
+    if brand:
+        tier = "brand_confirmed"
+    elif not tier:
+        tier = "brand_unverified"
     return {
         "id": row.get("id"),
         "name": row.get("name"),
@@ -91,6 +96,7 @@ def serialize_item(
         "creator_id": row.get("creator_id"),
         "creator_verified": bool(row.get("creator_verified")),
         "brand": brand,
+        "brand_tier": tier,
         "description": row.get("description") or "",
         "claim_method": claim_method(row.get("description")),
         "price": row.get("price"),
@@ -208,15 +214,25 @@ def create_app(
     async def list_items(
         tab: str = Query("feed"),
         q: Optional[str] = Query(None),
+        tier: Optional[str] = Query(None),
         limit: int = Query(120, ge=1, le=500),
         offset: int = Query(0, ge=0),
     ) -> dict[str, Any]:
-        if tab not in ("feed", "new", "almost_gone", "sold_out", "watchlist", "all"):
+        if tab not in (
+            "feed", "new", "almost_gone", "watchlist", "unverified",
+            "sold_out", "all",
+        ):
             raise HTTPException(status_code=400, detail=f"unknown tab {tab!r}")
-        rows, total = db.get_items(tab=tab, limit=limit, offset=offset, query=q)
+        try:
+            rows, total = db.get_items(
+                tab=tab, limit=limit, offset=offset, query=q, tier=tier
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
         watch_ids, watch_names = db.watchlist_sets()
         return {
             "tab": tab,
+            "tier": tier,
             "total": total,
             "items": [serialize_item(r, watch_ids, watch_names) for r in rows],
         }

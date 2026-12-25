@@ -50,7 +50,8 @@ CREATE TABLE IF NOT EXISTS items (
   off_sale_deadline TEXT,
   universe_id INTEGER,
   brand INTEGER DEFAULT 0,
-  resolved_via TEXT
+  resolved_via TEXT,
+  brand_tier TEXT
 );
 
 CREATE TABLE IF NOT EXISTS creator_defaults (
@@ -152,6 +153,7 @@ class Database:
             "universe_id": "INTEGER",
             "brand": "INTEGER DEFAULT 0",
             "resolved_via": "TEXT",
+            "brand_tier": "TEXT",
         }
         for name, decl in additions.items():
             if name not in cols:
@@ -172,6 +174,7 @@ class Database:
         "is_off_sale", "item_created_utc", "first_seen", "last_checked",
         "status", "thumbnail_url", "collectible_item_id",
         "off_sale_deadline", "universe_id", "brand", "resolved_via",
+        "brand_tier",
     ]
 
     def get_item(self, item_id: int) -> Optional[dict[str, Any]]:
@@ -225,6 +228,7 @@ class Database:
         limit: int = 120,
         offset: int = 0,
         query: Optional[str] = None,
+        tier: Optional[str] = None,
     ) -> tuple[list[dict[str, Any]], int]:
         """Return (rows, total) for a UI tab.
 
@@ -236,16 +240,20 @@ class Database:
         where: list[str] = []
         params: list[Any] = []
         order = "first_seen DESC, id DESC"
+        _not_generic = "(brand_tier IS NULL OR brand_tier != 'generic')"
         if tab == "new":
-            where.append("status = 'new'")
+            where.append(f"status = 'new' AND {_not_generic}")
         elif tab == "almost_gone":
-            where.append("status = 'almost_gone'")
+            where.append(f"status = 'almost_gone' AND {_not_generic}")
             order = "units_remaining ASC, first_seen DESC"
         elif tab == "sold_out":
-            where.append("status IN ('sold_out', 'ended')")
+            where.append(f"status IN ('sold_out', 'ended') AND {_not_generic}")
             order = "last_checked DESC"
         elif tab == "feed":
-            where.append("status IN ('new', 'active', 'almost_gone')")
+            where.append(f"status IN ('new', 'active', 'almost_gone') AND {_not_generic}")
+        elif tab == "unverified":
+            where.append("brand_tier = 'brand_unverified'")
+            order = "favorite_count DESC, first_seen DESC"
         elif tab == "watchlist":
             ids, names = self.watchlist_sets()
             # brand flag covers verified/licensed; watchlist match is
@@ -261,7 +269,17 @@ class Database:
             matched.sort(key=lambda r: (r.get("first_seen") or ""), reverse=True)
             return matched[offset : offset + limit], len(matched)
         elif tab == "all":
-            pass
+            if tier:
+                tier_map = {
+                    "confirmed": "brand_confirmed",
+                    "unverified": "brand_unverified",
+                    "generic": "generic",
+                }
+                mapped = tier_map.get(tier, tier)
+                if mapped not in ("brand_confirmed", "brand_unverified", "generic"):
+                    raise ValueError(f"unknown tier: {tier!r}")
+                where.append("brand_tier = ?")
+                params.append(mapped)
         else:
             raise ValueError(f"unknown tab: {tab!r}")
         if query:
@@ -289,9 +307,15 @@ class Database:
             ).fetchall()
             total = self._conn.execute("SELECT COUNT(*) AS c FROM items").fetchone()["c"]
         by_status = {(r["status"] or "unknown"): int(r["c"]) for r in rows}
+        with self._lock:
+            tier_rows = self._conn.execute(
+                "SELECT brand_tier, COUNT(*) AS c FROM items GROUP BY brand_tier"
+            ).fetchall()
+        by_tier = {(r["brand_tier"] or "unknown"): int(r["c"]) for r in tier_rows}
         return {
             "total_items": int(total),
             "by_status": by_status,
+            "by_tier": by_tier,
             "watchlist_count": len(self.list_watchlist()),
             "last_poll_at": self.get_setting("last_poll_at"),
             "last_poll_summary": json.loads(self.get_setting("last_poll_summary") or "null"),

@@ -28,6 +28,7 @@ import httpx
 from src.db.database import Database
 from src.poller.client import RobloxAPIError, RobloxClient
 from src.poller.filtering import (
+    classify_brand_tier,
     extract_place_id_from_description,
     filter_items,
     is_brand_target,
@@ -205,6 +206,8 @@ class Monitor:
                 if is_brand_target(item, watch_ids, watch_names)
                 else int(item.get("brand") or 0)
             )
+            # tier recomputed with the (possibly just-grown) watchlist sets
+            item["brand_tier"] = classify_brand_tier(item, watch_ids, watch_names)
             previous = self.db.get_item(int(item["id"]))
             self._finalize_resolution(item, previous, creator_defaults)
             item_for_status = dict(item)
