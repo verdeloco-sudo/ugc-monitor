@@ -161,6 +161,8 @@ body::before{ /* pixel-block texture over the world */
 .badge.out{background:linear-gradient(180deg,#E6EAF0,#96A0B0);border-color:#1E2228}
 .badge.brand{position:static;transform:rotate(-3deg);display:inline-flex;padding:2px 8px 4px;font-size:12.5px;margin-left:8px;vertical-align:2px;
   background:linear-gradient(180deg,#E282FF,#7814E6);border-color:#1E0032}
+.badge.via-badge{position:static;transform:rotate(-2deg);display:inline-flex;padding:2px 8px 4px;font-size:12.5px;margin-left:8px;vertical-align:2px;
+  background:linear-gradient(180deg,#FFE27A,#FFA000);border-color:#3C2000;color:#462800;text-shadow:0 1.5px 0 rgba(70,40,0,.35)}
 .card.soldout{opacity:.72}
 .card.soldout .card-title{color:#BEC4CE}
 
@@ -488,6 +490,12 @@ function renderCards() {
       const br = document.createElement("span"); br.className = "badge brand"; br.textContent = "BRAND";
       sub.appendChild(br);
     }
+    const VIA_LABEL = { search: "via search", details: "via details", games_bridge: "via creator", description: "via description" };
+    if (item.resolved_via && VIA_LABEL[item.resolved_via]) {
+      const vb = document.createElement("span"); vb.className = "badge via-badge"; vb.textContent = VIA_LABEL[item.resolved_via];
+      vb.title = "Game link resolved via: " + item.resolved_via;
+      sub.appendChild(vb);
+    }
     const rarity = document.createElement("div");
     rarity.className = "rarity r-" + meta.rarity; rarity.textContent = meta.rarityLabel;
     const claim = document.createElement("div"); claim.className = "claim";
@@ -523,7 +531,7 @@ function renderCards() {
     } else {
       const noGame = studButton("theme-gray", "xeye", "No game link", true);
       noGame.disabled = true;
-      noGame.title = "This catalog payload carries no rootPlaceId — the experience is handed out in-game via dev APIs";
+      noGame.title = "game not resolved — open catalog";
       actions.appendChild(noGame);
     }
     const claimBtn = studButton("theme-yellow", "scroll", "How to claim", true);

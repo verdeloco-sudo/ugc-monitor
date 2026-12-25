@@ -101,6 +101,8 @@ def serialize_item(
         "status": status,
         "stored_status": row.get("status"),
         "root_place_id": root_place_id,
+        "resolved_via": row.get("resolved_via")
+        or ("search" if root_place_id else "unresolved"),
         "universe_id": row.get("universe_id"),
         "universe_name": row.get("universe_name"),
         "is_officially_licensed": bool(row.get("is_officially_licensed")),

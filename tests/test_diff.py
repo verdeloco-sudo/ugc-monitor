@@ -57,6 +57,12 @@ class FakeClient:
     def resolve_place_universes(self, ids):
         return {}
 
+    def fetch_item_place_details(self, item_id):
+        return {}
+
+    def search_by_creator(self, creator_id, creator_type=2, limit=120):
+        return []
+
 
 @pytest.fixture()
 def db(tmp_path):

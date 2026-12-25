@@ -247,6 +247,51 @@ class RobloxClient:
         return response.headers.get("x-csrf-token")
 
     # ------------------------------------------------------------------
+    # single-item GET details (Fix 1 step 2 — resolver fallback)
+    # ------------------------------------------------------------------
+    def fetch_item_place_details(self, item_id: int) -> dict[str, Any]:
+        """GET /v1/catalog/items/{id}/details?itemType=Asset (single-item GET).
+
+        Deliberately NOT the batch POST (XSRF + 400 Invalid count, verified
+        live). Returns the raw payload dict ({} on unexpected shapes);
+        callers extract place/universe IDs tolerantly because the live
+        payload currently carries neither — the path stays wired for when
+        the API includes them. Rate limit observed live: 7/min bucket,
+        so callers must cap calls per poll cycle.
+        """
+        data, _ = self._request(
+            "GET",
+            f"{CATALOG_BASE}/v1/catalog/items/{int(item_id)}/details",
+            params={"itemType": "Asset"},
+        )
+        return data if isinstance(data, dict) else {}
+
+    def search_by_creator(
+        self, creator_id: int, creator_type: int = 2, limit: int = 120
+    ) -> list[dict[str, Any]]:
+        """Creator-scoped search (Fix 1 step 3, games bridge source).
+
+        GET /v2/search/items/details?CreatorTargetId=..&CreatorType=2&limit=120
+        Verified live: returns exactly that creator's items. Place IDs are
+        read per item by the caller when present.
+        """
+        if limit not in ALLOWED_LIMITS:
+            raise ValueError(
+                f"limit must be one of {sorted(ALLOWED_LIMITS)}, got {limit!r}"
+            )
+        params: dict[str, Any] = {
+            "CreatorTargetId": int(creator_id),
+            "CreatorType": int(creator_type),
+            "limit": limit,
+        }
+        data, _ = self._request(
+            "GET", f"{CATALOG_BASE}/v2/search/items/details", params=params
+        )
+        if isinstance(data, dict):
+            return data.get("data") or []
+        return []
+
+    # ------------------------------------------------------------------
     # thumbnails
     # ------------------------------------------------------------------
     def fetch_thumbnails(self, asset_ids: list[int]) -> dict[int, str]:

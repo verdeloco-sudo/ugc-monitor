@@ -49,7 +49,15 @@ CREATE TABLE IF NOT EXISTS items (
   collectible_item_id TEXT,
   off_sale_deadline TEXT,
   universe_id INTEGER,
-  brand INTEGER DEFAULT 0
+  brand INTEGER DEFAULT 0,
+  resolved_via TEXT
+);
+
+CREATE TABLE IF NOT EXISTS creator_defaults (
+  creator_id INTEGER PRIMARY KEY,
+  root_place_id INTEGER,
+  universe_id INTEGER,
+  updated_at TEXT
 );
 
 CREATE TABLE IF NOT EXISTS watchlist_creators (
@@ -143,6 +151,7 @@ class Database:
             "off_sale_deadline": "TEXT",
             "universe_id": "INTEGER",
             "brand": "INTEGER DEFAULT 0",
+            "resolved_via": "TEXT",
         }
         for name, decl in additions.items():
             if name not in cols:
@@ -162,7 +171,7 @@ class Database:
         "is_officially_licensed", "is_community_licensed", "favorite_count",
         "is_off_sale", "item_created_utc", "first_seen", "last_checked",
         "status", "thumbnail_url", "collectible_item_id",
-        "off_sale_deadline", "universe_id", "brand",
+        "off_sale_deadline", "universe_id", "brand", "resolved_via",
     ]
 
     def get_item(self, item_id: int) -> Optional[dict[str, Any]]:
@@ -449,6 +458,49 @@ class Database:
             )
             self._conn.commit()
         return True
+
+    # ------------------------------------------------------------------
+    # creator defaults (games-bridge cache, Fix 1 step 3)
+    # ------------------------------------------------------------------
+    def get_creator_default(self, creator_id: int) -> Optional[dict[str, Any]]:
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT * FROM creator_defaults WHERE creator_id = ?",
+                (int(creator_id),),
+            ).fetchone()
+        return dict(row) if row else None
+
+    def upsert_creator_default(
+        self,
+        creator_id: int,
+        root_place_id: Optional[int],
+        universe_id: Optional[int],
+        updated_at: str,
+    ) -> None:
+        with self._lock:
+            self._conn.execute(
+                "INSERT INTO creator_defaults "
+                "(creator_id, root_place_id, universe_id, updated_at) "
+                "VALUES (?, ?, ?, ?) "
+                "ON CONFLICT(creator_id) DO UPDATE SET "
+                "root_place_id = excluded.root_place_id, "
+                "universe_id = excluded.universe_id, "
+                "updated_at = excluded.updated_at",
+                (
+                    int(creator_id),
+                    int(root_place_id) if root_place_id is not None else None,
+                    int(universe_id) if universe_id is not None else None,
+                    updated_at,
+                ),
+            )
+            self._conn.commit()
+
+    def list_creator_defaults(self) -> dict[int, dict[str, Any]]:
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT * FROM creator_defaults"
+            ).fetchall()
+        return {int(r["creator_id"]): dict(r) for r in rows}
 
     # ------------------------------------------------------------------
     # settings

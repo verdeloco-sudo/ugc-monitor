@@ -27,7 +27,11 @@ import httpx
 
 from src.db.database import Database
 from src.poller.client import RobloxAPIError, RobloxClient
-from src.poller.filtering import filter_items, is_brand_target
+from src.poller.filtering import (
+    extract_place_id_from_description,
+    filter_items,
+    is_brand_target,
+)
 
 
 def now_utc() -> datetime:
@@ -141,6 +145,9 @@ class Monitor:
         resolve_games: bool = True,
         webhook_url: Optional[str] = None,
         notify: bool = True,
+        details_resolve_max: int = 6,
+        creator_bridge_max: int = 3,
+        creator_bridge_refresh_minutes: int = 30,
     ) -> None:
         self.db = db
         self.client = client or RobloxClient()
@@ -149,6 +156,13 @@ class Monitor:
         self.resolve_games = resolve_games
         self.webhook_url = webhook_url
         self.notify = notify
+        # Fix 1 resolver budgets. The single-item details GET bucket was
+        # measured live at 7/min, creator-scoped search shares the 10/min
+        # search bucket with the main poll — caps keep a cycle polite and
+        # let the remaining items fall through to bridge/description.
+        self.details_resolve_max = details_resolve_max
+        self.creator_bridge_max = creator_bridge_max
+        self.creator_bridge_refresh_minutes = creator_bridge_refresh_minutes
 
     # ------------------------------------------------------------------
     def poll_once(self) -> PollSummary:
@@ -176,6 +190,9 @@ class Monitor:
         if new_items and self.fetch_details:
             self._enrich_new_items(new_items, summary)
 
+        # --- Fix 1 step 3: creator->place bridge (cached, <=30min/creator) ---
+        creator_defaults = self._refresh_creator_defaults(kept, summary, started)
+
         # --- games-metadata bridge (licensed flags), cached per cycle ---
         universe_cache: dict[int, dict[str, Any]] = {}
         place_cache: dict[int, int] = {}
@@ -189,6 +206,7 @@ class Monitor:
                 else int(item.get("brand") or 0)
             )
             previous = self.db.get_item(int(item["id"]))
+            self._finalize_resolution(item, previous, creator_defaults)
             item_for_status = dict(item)
             item_for_status["first_seen"] = (
                 previous.get("first_seen") if previous else to_iso(started)
@@ -266,6 +284,160 @@ class Monitor:
         for item_id, url in (thumbs or {}).items():
             if int(item_id) in by_id:
                 by_id[int(item_id)]["thumbnail_url"] = url
+
+        # Fix 1 step 2: single-item GET details fallback for new items
+        # still missing a place (capped per cycle — 7/min bucket live).
+        fetch_single = getattr(self.client, "fetch_item_place_details", None)
+        if fetch_single is not None and self.details_resolve_max > 0:
+            candidates = [
+                it for it in new_items if it.get("root_place_id") is None
+            ]
+            candidates.sort(key=lambda it: 0 if it.get("brand") else 1)
+            for item in candidates[: self.details_resolve_max]:
+                try:
+                    payload = fetch_single(int(item["id"]))
+                except Exception as exc:
+                    summary.errors.append(
+                        f"details GET resolver failed for {item['id']} "
+                        f"(continuing): {exc}"
+                    )
+                    continue
+                place, universe = self._extract_place_universe(payload)
+                if place is not None:
+                    item["root_place_id"] = place
+                    item["resolved_via"] = "details"
+                if universe is not None and item.get("universe_id") is None:
+                    item["universe_id"] = universe
+
+    @staticmethod
+    def _extract_place_universe(
+        payload: Any,
+    ) -> tuple[Optional[int], Optional[int]]:
+        """Tolerant place/universe extraction from any catalog payload shape."""
+        if not isinstance(payload, dict):
+            return None, None
+
+        def _int(value: Any) -> Optional[int]:
+            try:
+                return int(value) if value is not None else None
+            except (TypeError, ValueError):
+                return None
+
+        place = _int(payload.get("rootPlaceId")) or _int(payload.get("placeId"))
+        universe = _int(payload.get("universeId"))
+        if universe is None and isinstance(payload.get("universe"), dict):
+            universe = _int(payload["universe"].get("id"))
+        if place is None and isinstance(payload.get("place"), dict):
+            place = _int(payload["place"].get("id"))
+        return place, universe
+
+    def _refresh_creator_defaults(
+        self,
+        kept: list[dict[str, Any]],
+        summary: PollSummary,
+        started: datetime,
+    ) -> dict[int, dict[str, Any]]:
+        """Fix 1 step 3: refresh creator->place defaults via creator-scoped
+        search. At most ``creator_bridge_max`` creators per cycle, each at
+        most once per ``creator_bridge_refresh_minutes``; creators with
+        items missing a place in this cycle go first. Negative results
+        (no place found) are cached too, so we never hammer the search
+        bucket for the same creator every 5 minutes."""
+        defaults = self.db.list_creator_defaults()
+        search_by_creator = getattr(self.client, "search_by_creator", None)
+        if search_by_creator is None or self.creator_bridge_max <= 0:
+            return defaults
+        numeric = [
+            w for w in self.db.list_watchlist() if w.get("creator_id") is not None
+        ]
+        if not numeric:
+            return defaults
+        missing_creator_ids = {
+            int(it["creator_id"])
+            for it in kept
+            if it.get("creator_id") is not None and it.get("root_place_id") is None
+        }
+        epoch = datetime.min.replace(tzinfo=timezone.utc)
+
+        def priority(w: dict[str, Any]):
+            cid = int(w["creator_id"])
+            row = defaults.get(cid)
+            updated = parse_iso(row["updated_at"]) if row else None
+            return (0 if cid in missing_creator_ids else 1, updated or epoch)
+
+        refreshed = 0
+        for w in sorted(numeric, key=priority):
+            if refreshed >= self.creator_bridge_max:
+                break
+            cid = int(w["creator_id"])
+            row = defaults.get(cid)
+            updated = parse_iso(row["updated_at"]) if row else None
+            if (
+                updated is not None
+                and (started - updated)
+                < timedelta(minutes=self.creator_bridge_refresh_minutes)
+            ):
+                continue
+            try:
+                raw_items = search_by_creator(cid)
+            except Exception as exc:
+                summary.errors.append(
+                    f"creator bridge failed for creator {cid} (continuing): {exc}"
+                )
+                continue
+            place: Optional[int] = None
+            universe: Optional[int] = None
+            for raw in raw_items or []:
+                p, u = self._extract_place_universe(raw)
+                if place is None and p is not None:
+                    place = p
+                if universe is None and u is not None:
+                    universe = u
+            self.db.upsert_creator_default(cid, place, universe, to_iso(started))
+            fresh = self.db.get_creator_default(cid)
+            if fresh is not None:
+                defaults[cid] = fresh
+            refreshed += 1
+        return defaults
+
+    def _finalize_resolution(
+        self,
+        item: dict[str, Any],
+        previous: Optional[dict[str, Any]],
+        creator_defaults: dict[int, dict[str, Any]],
+    ) -> None:
+        """Fix 1 steps 1/3/4 + carry-over, applied just before upsert.
+
+        Order: payload already resolved (search/details) -> carry previous
+        DB resolution -> creator default (games_bridge) -> description
+        regex -> unresolved."""
+        if item.get("root_place_id") is None and previous is not None:
+            if previous.get("root_place_id") is not None:
+                item["root_place_id"] = previous["root_place_id"]
+                item["resolved_via"] = previous.get("resolved_via") or "search"
+                if item.get("universe_id") is None and previous.get("universe_id"):
+                    item["universe_id"] = previous["universe_id"]
+        if item.get("root_place_id") is None:
+            default = creator_defaults.get(int(item.get("creator_id") or 0))
+            if default is not None and default.get("root_place_id") is not None:
+                item["root_place_id"] = default["root_place_id"]
+                item["resolved_via"] = "games_bridge"
+            if (
+                default is not None
+                and item.get("universe_id") is None
+                and default.get("universe_id") is not None
+            ):
+                item["universe_id"] = default["universe_id"]
+        if item.get("root_place_id") is None:
+            place = extract_place_id_from_description(item.get("description"))
+            if place is not None:
+                item["root_place_id"] = place
+                item["resolved_via"] = "description"
+        if item.get("root_place_id") is not None:
+            if not item.get("resolved_via"):
+                item["resolved_via"] = "search"
+        else:
+            item["resolved_via"] = "unresolved"
 
     def _enrich_games_metadata(
         self,

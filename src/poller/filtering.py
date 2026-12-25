@@ -177,7 +177,31 @@ def normalize_item(raw: dict[str, Any]) -> dict[str, Any]:
         "collectible_item_id": raw.get("collectibleItemId"),
         "off_sale_deadline": raw.get("offSaleDeadline"),
         "universe_id": _as_int(raw.get("universeId")),
+        # Fix 1 step 1: if the search payload ever carries rootPlaceId,
+        # that is the free resolution path and wins over all fallbacks.
+        "resolved_via": (
+            "search" if _as_int(raw.get("rootPlaceId")) is not None else None
+        ),
     }
+
+
+# ---------------------------------------------------------------------------
+# Description game-link extraction (Fix 1 step 4)
+# ---------------------------------------------------------------------------
+GAME_LINK_RE = re.compile(r"roblox\.com/games/(\d+)", re.IGNORECASE)
+
+
+def extract_place_id_from_description(description: Optional[str]) -> Optional[int]:
+    """First ``roblox.com/games/<id>`` link in a creator-written description."""
+    if not description:
+        return None
+    match = GAME_LINK_RE.search(description)
+    if not match:
+        return None
+    try:
+        return int(match.group(1))
+    except ValueError:
+        return None
 
 
 # ---------------------------------------------------------------------------
