@@ -1,0 +1,741 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UGC Monitor — Free Limited Event Drops</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='8' y='22' width='48' height='36' fill='%23C8FE03'/%3E%3Crect x='4' y='12' width='56' height='12' fill='%23F3FE55'/%3E%3Crect x='28' y='12' width='8' height='46' fill='%23EF020E'/%3E%3C/svg%3E">
+<style>
+/* =====================================================================
+   Stud UI Clean Roblox — faithful CSS port (Option A / hybrid UI)
+   Visual tokens measured from the kit: references/design-tokens.md
+   - 3D stud buttons: bord outline -> fond gradient face (glass streaks,
+     stud tile, inner bevels, bottom glow) -> biseau lip. NO rounded corners.
+   - Heavy outlined + extruded text (dark tint of the surface, never black).
+   - Dark glass window: blue stud header, icon overflowing at -10deg,
+     body black @50% over the (blurred) world.
+   - 1050x620 reference, one WindowScale (JS applies the same formula:
+     clamp(min(vw/1050, vh/620), 0.52, 1.18)).
+   ===================================================================== */
+:root{
+  --fonth: "Montserrat","Arial Black","Segoe UI",system-ui,sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{
+  font-family:var(--fonth);overflow:hidden;color:#fff;
+  /* the "game world" behind the glass: blocky sky / hills / floor */
+  background:
+    radial-gradient(420px 200px at 82% 16%, rgba(255,220,90,.85), rgba(255,220,90,0) 70%),
+    linear-gradient(180deg,#7CD6FF 0%,#4FB4FD 30%,#1F8EF5 52%,#2E9E2E 53%,#1E7A1E 72%,#7A4A21 73%,#5A3418 100%);
+}
+body::before{ /* pixel-block texture over the world */
+  content:"";position:fixed;inset:0;pointer-events:none;opacity:.35;
+  background:
+    repeating-linear-gradient(0deg, rgba(255,255,255,.08) 0 2px, transparent 2px 42px),
+    repeating-linear-gradient(90deg, rgba(0,0,0,.10) 0 2px, transparent 2px 42px);
+}
+#stage{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
+#scaler{width:1050px;height:620px;flex:none;transform-origin:center center}
+.window{position:relative;width:1050px;height:620px;display:flex;flex-direction:column;
+  animation:winOpen .38s cubic-bezier(.34,1.56,.64,1) both}
+@keyframes winOpen{from{transform:scale(.86);opacity:.4}to{transform:scale(1);opacity:1}}
+
+/* ---------- header (blue stud plate, 78px) ---------- */
+.win-header{position:relative;height:78px;flex:none;background:#070505;border-radius:4px 4px 0 0;z-index:5}
+.win-header .face{position:absolute;inset:2px 2px 4px 2px;overflow:hidden;
+  background:
+    linear-gradient(180deg,#7CD6FF 0%,#3AA6FF 50%,#1A70EE 100%),
+    radial-gradient(circle, rgba(255,255,255,.20) 3px, transparent 3.5px);
+  background-size:100% 100%,15px 15px;
+  box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.32), inset 0 -2px 0 rgba(255,255,255,.8);
+}
+.win-header .face::before,.win-header .face::after{content:"";position:absolute;top:-40%;height:180%;width:56px;transform:rotate(18deg)}
+.win-header .face::before{left:34%;background:rgba(255,255,255,.30)}
+.win-header .face::after{left:calc(34% + 74px);background:rgba(0,0,0,.16)}
+.header-icon{position:absolute;left:-14px;top:-14px;width:96px;height:96px;z-index:12;
+  transform:rotate(-10deg);filter:drop-shadow(3px 5px 0 rgba(10,22,40,.55))}
+.header-title{position:absolute;left:88px;top:34px;transform:translateY(-50%);z-index:11;
+  font-size:44px;font-weight:900;letter-spacing:.5px;color:#fff;line-height:1;
+  -webkit-text-stroke:2px #0A1628;
+  text-shadow:0 3px 0 #0A1628,2px 0 0 #0A1628,-2px 0 0 #0A1628,0 -2px 0 #0A1628,2px 2px 0 #0A1628,-2px -2px 0 #0A1628,3px 5px 0 rgba(10,22,40,.35)}
+.header-pill{position:absolute;right:64px;top:50%;transform:translateY(-50%);z-index:11}
+.close-x{position:absolute;right:8px;top:14px;z-index:13;width:41px;height:50px}
+
+/* ---------- glass body ---------- */
+.win-body{position:relative;flex:1;margin:0 2px 2px;background:rgba(0,0,0,.5);
+  backdrop-filter:blur(7px) brightness(.85);-webkit-backdrop-filter:blur(7px) brightness(.85);
+  box-shadow:inset 0 0 0 2px #020403, inset 0 0 0 3.5px rgba(255,255,255,.62);
+  display:flex;flex-direction:column;overflow:hidden}
+.toolbar{display:flex;align-items:flex-end;gap:8px;padding:12px 14px 8px;flex:none}
+.toolbar .spacer{flex:1}
+.scroll{flex:1;overflow-y:auto;padding:4px 14px 16px;scrollbar-width:thin;scrollbar-color:#3AA6FF rgba(0,0,0,.4)}
+.scroll::-webkit-scrollbar{width:10px}
+.scroll::-webkit-scrollbar-thumb{background:linear-gradient(180deg,#7CD6FF,#1A70EE);border:2px solid #012E33}
+.scroll::-webkit-scrollbar-track{background:rgba(0,0,0,.45)}
+
+/* ---------- stud / chunky buttons ---------- */
+.stud-btn{--fond1:#8FE3FC;--fond2:#4FB4FD;--fond3:#0C78EF;--biseau:#02447D;--bord:#012E33;--texte:#022826;
+  position:relative;display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;
+  border:3px solid var(--bord);cursor:pointer;font-family:var(--fonth);font-weight:900;color:#fff;
+  padding:8px 14px 12px;user-select:none;line-height:1;
+  background:
+    linear-gradient(180deg,var(--fond1) 0%,var(--fond2) 45%,var(--fond3) 100%),
+    radial-gradient(circle, rgba(255,255,255,.18) 2.5px, transparent 3px);
+  background-size:100% 100%,14px 14px;
+  box-shadow:inset 0 -7px 0 var(--biseau), inset 0 3px 0 rgba(255,255,255,.55),
+             inset 3px 0 0 rgba(255,255,255,.22), inset -3px 0 0 rgba(0,0,0,.14), 0 3px 0 var(--bord);
+  text-shadow:0 2px 0 var(--texte),2px 0 0 var(--texte),-2px 0 0 var(--texte),0 -1px 0 var(--texte),2px 2px 0 var(--texte),-2px -1px 0 var(--texte);
+  -webkit-text-stroke:.6px var(--texte);
+  transition:transform .16s cubic-bezier(.34,1.56,.64,1)}
+.stud-btn::before,.stud-btn::after{content:"";position:absolute;top:0;height:100%;width:22%;pointer-events:none;transform:skewX(-18deg)}
+.stud-btn::before{left:12%;background:rgba(255,255,255,.32)}
+.stud-btn::after{left:38%;background:rgba(0,0,0,.13)}
+.stud-btn:hover{transform:scale(1.05)}
+.stud-btn:active{transform:scale(.92);transition-duration:.05s}
+.stud-btn .bic{width:26px;height:26px;filter:drop-shadow(2px 2px 0 rgba(0,0,0,.35))}
+.stud-btn.small{padding:5px 10px 9px;font-size:15px}
+.stud-btn.small .bic{width:18px;height:18px}
+.stud-btn[disabled]{--fond1:#E6EAF0;--fond2:#BEC4CE;--fond3:#96A0B0;--biseau:#5A626E;--bord:#1E2228;--texte:#282C34;cursor:default;filter:saturate(.4)}
+.stud-btn[disabled]:hover{transform:none}
+.theme-green{--fond1:#F3FE55;--fond2:#AEFF00;--fond3:#32FB10;--biseau:#088306;--bord:#0F3304;--texte:#1A2402}
+.theme-yellow{--fond1:#FFF082;--fond2:#FFCE32;--fond3:#FFA000;--biseau:#AA6400;--bord:#3C2000;--texte:#462800}
+.theme-purple{--fond1:#E282FF;--fond2:#AA3CFF;--fond3:#7814E6;--biseau:#5A0A96;--bord:#1E0032;--texte:#28003C}
+.theme-red{--fond1:#FD027A;--fond2:#FF004D;--fond3:#EF020E;--biseau:#8C0000;--bord:#2A0410;--texte:#26020A}
+.theme-gray{--fond1:#E6EAF0;--fond2:#BEC4CE;--fond3:#96A0B0;--biseau:#5A626E;--bord:#1E2228;--texte:#282C34}
+.theme-orange{--fond1:#FEE082;--fond2:#F1BC5C;--fond3:#FB9030;--biseau:#B77A08;--bord:#4D2900;--texte:#2F2A0A}
+.theme-cash{--fond1:#EEFB3A;--fond2:#92F716;--fond3:#62EC12;--biseau:#3FA40A;--bord:#2B3400;--texte:#14170D}
+.tab-btn.active{box-shadow:inset 0 -7px 0 var(--biseau), inset 0 3px 0 rgba(255,255,255,.55), 0 3px 0 var(--bord), 0 -4px 0 #FFD23F;transform:translateY(3px) scale(1.04)}
+
+/* ---------- pill timer ---------- */
+.pill{display:inline-flex;align-items:center;gap:7px;background:#1C242C;border:2.5px solid #0A0C10;border-radius:15px;
+  box-shadow:inset 0 0 0 1.2px rgba(110,140,165,.35);padding:5px 14px;font-size:15px;font-weight:900;color:#DCEBF5;
+  text-shadow:0 2px 0 #0A0C10,1.5px 0 0 #0A0C10,-1.5px 0 0 #0A0C10,0 -1px 0 #0A0C10}
+.pill b{color:#FFD23F;font-weight:900}
+
+/* ---------- item cards ---------- */
+.card{position:relative;display:flex;gap:14px;margin:0 0 10px;padding:12px 14px 12px 12px;
+  background:rgba(30,34,38,.78);border:2.5px solid #040404;
+  box-shadow:inset 0 0 0 2px rgba(255,255,255,.25)}
+.slot{position:relative;width:118px;height:118px;flex:none;background:rgba(20,18,16,.85);
+  border:3px solid #040302;box-shadow:inset 0 0 0 1.4px rgba(235,232,228,.15);overflow:hidden}
+.slot .sun{position:absolute;inset:-40%;background:repeating-conic-gradient(from 0deg, rgba(255,233,120,.20) 0 9deg, transparent 9deg 18deg);
+  animation:sunspin 24s linear infinite}
+@keyframes sunspin{to{transform:rotate(360deg)}}
+.slot img{position:absolute;inset:7px;width:calc(100% - 14px);height:calc(100% - 14px);object-fit:contain;z-index:2}
+.slot .fallback{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;z-index:1}
+.slot .fallback svg{width:64px;height:64px;transform:rotate(-10deg)}
+.card-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.card-title{font-family:var(--fonth);font-size:25px;font-weight:900;color:#fff;line-height:1.05;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  -webkit-text-stroke:1.2px #110D20;text-shadow:0 2.5px 0 #110D20,2px 0 0 #110D20,-2px 0 0 #110D20,1.5px 1.5px 0 #110D20}
+.card-sub{font-size:15px;font-weight:800;color:#E2E6EC;text-shadow:0 2px 0 #110D20;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card-sub .verified{color:#60E87A}
+.claim{font-size:14.5px;font-weight:700;color:#DCEBF5;text-shadow:0 2px 0 #110D20;line-height:1.3;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.card.open .claim{display:block;-webkit-line-clamp:unset}
+.stock-row{display:flex;align-items:center;gap:12px;margin-top:4px}
+.stock-text{font-size:21px;font-weight:900;line-height:1;
+  background:linear-gradient(180deg,#F8C32A,#E58515);-webkit-background-clip:text;background-clip:text;color:transparent;
+  filter:drop-shadow(0 2px 0 #210700)}
+.stock-text small{font-size:13px}
+.bar{flex:1;height:20px;background:#0E161A;border:2.5px solid #080C0E;box-shadow:inset 0 0 0 1.2px rgba(75,125,145,.45);position:relative;overflow:hidden}
+.bar .fill{height:100%;background:linear-gradient(180deg,#FFD228,#FF7800);position:relative;transition:width .5s cubic-bezier(.34,1.4,.64,1)}
+.bar .fill::after{content:"";position:absolute;left:3px;right:3px;top:2px;height:28%;background:rgba(255,255,255,.45)}
+.bar.low .fill{background:linear-gradient(180deg,#FF8A7A,#E02020)}
+.bar.out .fill{background:linear-gradient(180deg,#BEC4CE,#6E7684)}
+.card-actions{display:flex;gap:8px;align-items:flex-end;margin-left:auto}
+.rarity{font-size:17px;font-weight:900;line-height:1;text-transform:uppercase;letter-spacing:.4px}
+.r-Legendary{background:linear-gradient(180deg,#FFE27A,#F5A215);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 2px 0 #0E0A18)}
+.r-Mythic{background:linear-gradient(180deg,#FF9AB0,#EE2F57);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 2px 0 #0E0A18)}
+.r-Rare{background:linear-gradient(180deg,#84CAE8,#3D8EE0);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 2px 0 #0E0A18)}
+.r-Uncommon{background:linear-gradient(180deg,#C4F79A,#43C22E);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 2px 0 #0E0A18)}
+.r-Common{background:linear-gradient(180deg,#D9D7E3,#9691A0);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 2px 0 #0E0A18)}
+.badge{position:absolute;top:8px;right:10px;z-index:6;transform:rotate(-8deg);font-size:14px;font-weight:900;
+  padding:4px 10px 6px;border:2.5px solid #14060A;color:#fff;
+  text-shadow:0 2px 0 rgba(0,0,0,.45);animation:badgerise .45s cubic-bezier(.34,1.56,.64,1) both}
+@keyframes badgerise{from{transform:rotate(-8deg) scale(0)}to{transform:rotate(-8deg) scale(1)}}
+.badge.new{background:linear-gradient(180deg,#FFF082,#FFA000);border-color:#3C2000}
+.badge.low{background:linear-gradient(180deg,#FD027A,#EF020E);border-radius:999px;animation:badgerise .45s cubic-bezier(.34,1.56,.64,1) both,badgepulse 1.1s ease-in-out .5s infinite}
+@keyframes badgepulse{0%,100%{transform:rotate(-8deg) scale(1)}50%{transform:rotate(-8deg) scale(1.13)}}
+.badge.out{background:linear-gradient(180deg,#E6EAF0,#96A0B0);border-color:#1E2228}
+.badge.brand{position:static;transform:rotate(-3deg);display:inline-flex;padding:2px 8px 4px;font-size:12.5px;margin-left:8px;vertical-align:2px;
+  background:linear-gradient(180deg,#E282FF,#7814E6);border-color:#1E0032}
+.card.soldout{opacity:.72}
+.card.soldout .card-title{color:#BEC4CE}
+
+/* ---------- empty / banner / float ---------- */
+.empty{margin:26px auto;max-width:520px;text-align:center;background:rgba(20,30,36,.55);
+  border:2.5px solid #080C0E;box-shadow:inset 0 0 0 1.2px rgba(75,125,145,.45);padding:22px}
+.empty h2{font-size:26px;font-weight:900;text-shadow:0 3px 0 #0C141A,2px 0 0 #0C141A,-2px 0 0 #0C141A;margin-bottom:8px}
+.empty p{font-size:15px;font-weight:700;color:#DCEBF5;text-shadow:0 2px 0 #0C141A;margin-bottom:14px}
+#banner{position:absolute;left:50%;top:86px;transform:translate(-50%,-16px) scale(.9);z-index:40;opacity:0;pointer-events:none;
+  transition:all .3s cubic-bezier(.34,1.56,.64,1)}
+#banner.show{opacity:1;transform:translate(-50%,0) scale(1)}
+.floaty{position:absolute;z-index:50;font-size:21px;font-weight:900;pointer-events:none;
+  text-shadow:0 2px 0 #11171A,2px 0 0 #11171A,-2px 0 0 #11171A;animation:floatUp 1s ease-out forwards}
+@keyframes floatUp{from{transform:translateY(0) scale(.8);opacity:0}25%{opacity:1;transform:translateY(-10px) scale(1.1)}to{transform:translateY(-56px) scale(1);opacity:0}}
+.shake{animation:shk .3s ease-in-out}
+@keyframes shk{0%,100%{transform:translateX(0)}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+
+/* ---------- settings ---------- */
+.settings-view{flex:1;overflow-y:auto;padding:10px 18px 18px;display:none}
+.settings-view.show{display:block}
+.inset{background:rgba(20,30,36,.55);border:2.5px solid #080C0E;box-shadow:inset 0 0 0 1.2px rgba(75,125,145,.45);padding:14px 16px;margin-bottom:12px}
+.inset h3{font-size:20px;font-weight:900;text-shadow:0 2.5px 0 #0C141A,2px 0 0 #0C141A,-2px 0 0 #0C141A;margin-bottom:10px}
+.inset label{display:block;font-size:14px;font-weight:800;color:#DCEBF5;text-shadow:0 2px 0 #0A0C10;margin:8px 0 4px}
+.inset input{width:100%;background:#0E161A;border:2.5px solid #080C0E;box-shadow:inset 0 0 0 1.2px rgba(75,125,145,.45);
+  color:#fff;font-family:var(--fonth);font-weight:800;font-size:16px;padding:9px 11px;outline:none}
+.inset input:focus{box-shadow:inset 0 0 0 1.2px rgba(75,125,145,.45),0 0 0 2px #FFD23F}
+.rowflex{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.watchlist-list{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+.wl-row{display:flex;gap:8px;align-items:center;background:rgba(0,0,0,.35);border:2px solid #080C0E;padding:6px 8px 6px 12px}
+.wl-row .nm{font-weight:900;font-size:16px;text-shadow:0 2px 0 #0A0C10;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wl-row .rs{font-size:12px;font-weight:800;color:#B4FF8C;text-shadow:0 2px 0 #0A0C10}
+.chips{display:flex;gap:6px;flex-wrap:wrap;padding:0 14px 4px;flex:none}
+.chips:empty{display:none}
+#reopenFab{position:fixed;right:18px;bottom:18px;z-index:60;display:none}
+#reopenFab.show{display:inline-flex}
+.hidden-win{display:none!important}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="scaler">
+    <div class="window" id="windowEl">
+      <div class="win-header">
+        <div class="face"></div>
+        <svg class="header-icon" viewBox="0 0 96 96" aria-hidden="true">
+          <g stroke="#0F3304" stroke-width="4">
+            <rect x="18" y="38" width="60" height="44" fill="#C8FE03"/>
+            <rect x="10" y="24" width="76" height="16" fill="#F3FE55"/>
+            <rect x="42" y="24" width="12" height="58" fill="#EF020E"/>
+            <path d="M48 24c-12 0-20-6-18-14 1.6-6.4 10-7 14-2 3 3.6 4 10 4 16z" fill="#FF64B4"/>
+            <path d="M48 24c12 0 20-6 18-14-1.6-6.4-10-7-14-2-3 3.6-4 10-4 16z" fill="#FF64B4"/>
+          </g>
+        </svg>
+        <div class="header-title">UGC Monitor</div>
+        <div class="header-pill pill" id="nextPollPill" title="Time until the next automatic catalog poll">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#FFD23F" stroke-width="2.6"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/></svg>
+          <span>Next poll in <b id="countdown">--:--</b></span>
+        </div>
+        <button class="stud-btn theme-red close-x" id="closeBtn" title="Close window" aria-label="Close">X</button>
+      </div>
+
+      <div class="win-body" id="bodyEl">
+        <div id="banner" class="pill" style="font-size:17px"></div>
+        <div class="toolbar" id="toolbar">
+          <nav id="tabs" class="rowflex" aria-label="Monitor tabs"></nav>
+          <div class="spacer"></div>
+          <button class="stud-btn theme-green small" id="refreshBtn">
+            <svg class="bic" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.8" stroke-linecap="round"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 3v4h-4"/></svg>
+            <span id="refreshLabel">Refresh</span>
+          </button>
+        </div>
+
+        <div id="feedView" class="scroll">
+          <div class="chips" id="creatorChips" aria-label="Creator filters"></div>
+          <div id="cardList"></div>
+        </div>
+
+        <section class="settings-view" id="settingsView" aria-label="Settings">
+          <div class="inset">
+            <h3>Polling</h3>
+            <label for="intervalInput">Search catalog every (minutes, min 1)</label>
+            <input id="intervalInput" type="number" min="1" max="1440" step="1" value="5">
+            <label for="webhookInput">Discord webhook URL (optional — brand drops &amp; stock alerts)</label>
+            <input id="webhookInput" type="url" placeholder="https://discord.com/api/webhooks/…">
+            <div class="rowflex" style="margin-top:12px">
+              <button class="stud-btn theme-green small" id="saveSettingsBtn">Save settings</button>
+              <button class="stud-btn theme-blue small" id="pollNowBtn">Poll catalog now</button>
+            </div>
+            <p id="settingsMsg" style="margin-top:10px;font-weight:800;color:#B4FF8C;text-shadow:0 2px 0 #0A0C10"></p>
+          </div>
+
+          <div class="inset">
+            <h3>Watchlist creators</h3>
+            <p style="font-size:14px;font-weight:700;color:#DCEBF5;text-shadow:0 2px 0 #0A0C10">
+              Brand accounts land in the Watchlist tab first. Add by numeric creator ID or exact creator name.
+            </p>
+            <label for="wlNameInput">Creator name</label>
+            <input id="wlNameInput" type="text" placeholder="e.g. Medal.tv">
+            <label for="wlIdInput">Creator ID (optional)</label>
+            <input id="wlIdInput" type="number" min="1" placeholder="leave blank for name-only">
+            <div class="rowflex" style="margin-top:12px">
+              <button class="stud-btn theme-purple small" id="addWatchlistBtn">Add to watchlist</button>
+            </div>
+            <div class="watchlist-list" id="watchlistList"></div>
+          </div>
+
+          <div class="inset">
+            <h3>Export</h3>
+            <div class="rowflex">
+              <button class="stud-btn theme-yellow small" id="exportJsonBtn">Export JSON</button>
+              <button class="stud-btn theme-orange small" id="exportCsvBtn">Export CSV</button>
+            </div>
+            <p id="settingsStats" style="margin-top:10px;font-size:14px;font-weight:800;color:#DCEBF5;text-shadow:0 2px 0 #0A0C10"></p>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+</div>
+<button class="stud-btn theme-blue small" id="reopenFab">Open UGC Monitor</button>
+<script>
+"use strict";
+/* UGC Monitor web UI — logic counterpart of StudMotion:
+   buttons hover/press (CSS), sounds on interaction (WebAudio blips),
+   responsive WindowScale, Float feedback, banners, countdown pill. */
+const $ = (s, r) => (r || document).querySelector(s);
+const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
+
+const ICON = {
+  gift: '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round"><rect x="3" y="8" width="18" height="4"/><path d="M5 12v8h14v-8M12 8v12M12 8c-4 0-6-2-5-4 .8-1.6 3.5-1 4.3.6C12 5.7 12 8 12 8zM12 8c4 0 6-2 5-4-.8-1.6-3.5-1-4.3.6C12 5.7 12 8 12 8z"/></svg>',
+  star: '<svg viewBox="0 0 24 24" fill="#fff" stroke="#fff" stroke-width="1.4" stroke-linejoin="round"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z"/></svg>',
+  clock: '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2.5h6"/></svg>',
+  shield: '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round"><path d="M12 3l7 3v6c0 4.5-3 7.6-7 9-4-1.4-7-4.5-7-9V6z"/><path d="M9 11.8l2 2 4-4.3" stroke-linecap="round"/></svg>',
+  xeye: '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M8.5 8.5l7 7M15.5 8.5l-7 7"/></svg>',
+  sliders: '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h8M17 7h3M4 12h3M12 12h8M4 17h11M20 17h0"/><circle cx="14.5" cy="7" r="2.2" fill="#fff"/><circle cx="9.5" cy="12" r="2.2" fill="#fff"/><circle cx="17.5" cy="17" r="2.2" fill="#fff"/></svg>',
+  play: '<svg viewBox="0 0 24 24" fill="#fff"><path d="M6 4l14 8-14 8z"/></svg>',
+  tag: '<svg viewBox="0 0 24 24" fill="#fff"><path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9z"/><circle cx="8" cy="8" r="2" fill="#14170D"/></svg>',
+  scroll: '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round"><rect x="5" y="3" width="14" height="18" rx="1"/><path d="M8.5 8h7M8.5 12h7M8.5 16h4"/></svg>'
+};
+const FALLBACK_ART = '<svg viewBox="0 0 96 96" aria-hidden="true"><g stroke="#0F3304" stroke-width="4"><rect x="18" y="38" width="60" height="44" fill="#C8FE03"/><rect x="10" y="24" width="76" height="16" fill="#F3FE55"/><rect x="42" y="24" width="12" height="58" fill="#EF020E"/><path d="M48 24c-12 0-20-6-18-14 1.6-6.4 10-7 14-2 3 3.6 4 10 4 16z" fill="#FF64B4"/><path d="M48 24c12 0 20-6 18-14-1.6-6.4-10-7-14-2-3 3.6-4 10-4 16z" fill="#FF64B4"/></g></svg>';
+
+const TABS = [
+  { id: "feed", label: "Live Feed", icon: "gift", theme: "theme-blue" },
+  { id: "new", label: "New", icon: "star", theme: "theme-blue" },
+  { id: "almost_gone", label: "Almost Gone", icon: "clock", theme: "theme-blue" },
+  { id: "watchlist", label: "Watchlist", icon: "shield", theme: "theme-blue" },
+  { id: "sold_out", label: "Sold Out", icon: "xeye", theme: "theme-gray" },
+  { id: "settings", label: "Settings", icon: "sliders", theme: "theme-yellow" }
+];
+
+const state = { tab: "feed", creator: null, items: [], stats: null, watchlist: [], seenPollAt: null };
+
+/* ---------------- sound (Motion.CreateSounds equivalent) ---------------- */
+let audioCtx = null;
+function blip(freq, gain, dur) {
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    const t = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator(), g = audioCtx.createGain();
+    osc.type = "square"; osc.frequency.value = freq || 680;
+    g.gain.setValueAtTime(gain || 0.045, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + (dur || 0.07));
+    osc.connect(g); g.connect(audioCtx.destination);
+    osc.start(t); osc.stop(t + (dur || 0.07));
+  } catch (e) { /* audio is decorative; never break the UI */ }
+}
+function clickSound() { blip(660, 0.055, 0.07); }
+function goodSound() { blip(880, 0.06, 0.09); setTimeout(() => blip(1320, 0.05, 0.1), 70); }
+function errorSound() { blip(180, 0.07, 0.14); }
+
+/* ---------------- Motion equivalents ---------------- */
+function fitWindow() { /* Motion.BindResponsive(WindowScale) at 1050x620 */
+  const s = Math.max(0.52, Math.min(1.18, Math.min(window.innerWidth / 1050, window.innerHeight / 620)));
+  $("#scaler").style.transform = "scale(" + s + ")";
+}
+let bannerTimer = null;
+function showBanner(text, isError) {
+  const b = $("#banner");
+  b.textContent = text;
+  b.style.color = isError ? "#FF7A7A" : "#B4FF3C";
+  b.classList.add("show");
+  clearTimeout(bannerTimer);
+  bannerTimer = setTimeout(() => b.classList.remove("show"), 2400);
+}
+function floatFeedback(anchor, text, color) { /* Motion.Float */
+  if (!anchor) return;
+  const body = $("#bodyEl"), a = anchor.getBoundingClientRect(), b = body.getBoundingClientRect();
+  const el = document.createElement("span");
+  el.className = "floaty";
+  el.textContent = text;
+  el.style.color = color || "#B4FF3C";
+  el.style.left = (a.left - b.left + a.width / 2 - 30) + "px";
+  el.style.top = (a.top - b.top - 6) + "px";
+  body.appendChild(el);
+  setTimeout(() => el.remove(), 1050);
+}
+function shake(el) { /* Motion.Shake */
+  if (!el) return;
+  el.classList.remove("shake"); void el.offsetWidth; el.classList.add("shake");
+  setTimeout(() => el.classList.remove("shake"), 340);
+}
+function abbreviate(n) { /* Motion.Abbreviate */
+  if (n === null || n === undefined) return "?";
+  if (n >= 1000000) return (n / 1000000).toFixed(1).replace(/\.0$/, "") + "M";
+  if (n >= 1000) return (n / 1000).toFixed(1).replace(/\.0$/, "") + "K";
+  return String(n);
+}
+function duration(sec) { /* Motion.Duration */
+  sec = Math.max(0, Math.floor(sec));
+  const m = String(Math.floor(sec / 60)).padStart(2, "0"), s = String(sec % 60).padStart(2, "0");
+  return m + ":" + s;
+}
+
+/* ---------------- tabs ---------------- */
+function buildTabs() {
+  const nav = $("#tabs");
+  nav.replaceChildren();
+  TABS.forEach((t) => {
+    const btn = document.createElement("button");
+    btn.className = "stud-btn small tab-btn " + t.theme + (state.tab === t.id ? " active" : "");
+    btn.dataset.tab = t.id;
+    const ic = document.createElement("span");
+    ic.className = "bic"; ic.innerHTML = ICON[t.icon];
+    const lb = document.createElement("span"); lb.textContent = t.label;
+    btn.append(ic, lb);
+    btn.addEventListener("click", () => { clickSound(); selectTab(t.id); });
+    btn.addEventListener("mouseenter", () => blip(990, 0.018, 0.04));
+    nav.appendChild(btn);
+  });
+}
+function selectTab(id) {
+  state.tab = id;
+  $$("#tabs .tab-btn").forEach((b) => {
+    const on = b.dataset.tab === id;
+    b.classList.toggle("active", on);
+    b.style.filter = on ? "" : "saturate(.55) brightness(.82)";
+  });
+  const isSettings = id === "settings";
+  $("#feedView").style.display = isSettings ? "none" : "";
+  $("#settingsView").classList.toggle("show", isSettings);
+  if (isSettings) { loadSettings(); loadWatchlist(); loadStatsPanel(); }
+  else loadItems();
+  fitWindow();
+}
+
+/* ---------------- cards ---------------- */
+function statusMeta(item) {
+  if (item.status === "sold_out" || item.status === "ended")
+    return { badge: "SOLD OUT", badgeClass: "out", rarity: "Common", rarityLabel: item.status === "ended" ? "Ended" : "Sold out" };
+  if (item.status === "almost_gone")
+    return { badge: "LOW STOCK", badgeClass: "low", rarity: "Mythic", rarityLabel: "Almost gone" };
+  if (item.brand)
+    return { badge: "BRAND", badgeClass: "new", rarity: "Legendary", rarityLabel: "Brand drop" };
+  if (item.status === "new")
+    return { badge: "NEW", badgeClass: "new", rarity: "Rare", rarityLabel: "New drop" };
+  return { badge: "LIVE", badgeClass: "new", rarity: "Uncommon", rarityLabel: "Live" };
+}
+
+function studButton(theme, iconName, text, small) {
+  const btn = document.createElement("button");
+  btn.className = "stud-btn " + theme + (small ? " small" : "");
+  if (iconName) {
+    const ic = document.createElement("span"); ic.className = "bic"; ic.innerHTML = ICON[iconName];
+    btn.appendChild(ic);
+  }
+  const lb = document.createElement("span"); lb.textContent = text;
+  btn.appendChild(lb);
+  btn.addEventListener("click", clickSound);
+  return btn;
+}
+
+function renderCards() {
+  const list = $("#cardList");
+  list.replaceChildren();
+  let items = state.items;
+  if (state.creator && state.tab !== "watchlist")
+    items = items.filter((i) => (i.creator_name || "") === state.creator);
+
+  if (!items.length) {
+    const empty = document.createElement("div");
+    empty.className = "empty";
+    const h = document.createElement("h2"); h.textContent = state.creator ? "No items from " + state.creator : "No items here yet";
+    const p = document.createElement("p");
+    p.textContent = state.backendDown
+      ? "Backend not reachable. Start it with: python run.py — then reopen this page."
+      : "Poll the Roblox catalog to fill the Live Feed with free Limited UGC drops.";
+    const btn = studButton("theme-green", null, state.backendDown ? "Retry" : "Refresh now", true);
+    btn.addEventListener("click", () => { if (state.backendDown) loadAll(); else pollNow(btn); });
+    empty.append(h, p, btn);
+    list.appendChild(empty);
+    return;
+  }
+
+  items.forEach((item, idx) => {
+    const meta = statusMeta(item);
+    const card = document.createElement("article");
+    card.className = "card" + (meta.badgeClass === "out" ? " soldout" : "");
+    card.style.animation = "winOpen .3s " + (idx * 0.03) + "s cubic-bezier(.34,1.56,.64,1) both";
+
+    /* slot: spinning sunburst + art (UI.ItemSlot / ProductCard panel) */
+    const slot = document.createElement("div"); slot.className = "slot";
+    const sun = document.createElement("div"); sun.className = "sun";
+    const fb = document.createElement("div"); fb.className = "fallback"; fb.innerHTML = FALLBACK_ART;
+    slot.append(sun, fb);
+    if (item.thumbnail_url) {
+      const img = document.createElement("img");
+      img.alt = item.name || "";
+      img.loading = "lazy";
+      img.src = item.thumbnail_url;
+      img.addEventListener("error", () => img.remove());
+      slot.appendChild(img);
+    }
+
+    /* main column */
+    const main = document.createElement("div"); main.className = "card-main";
+    const title = document.createElement("div"); title.className = "card-title"; title.textContent = item.name || ("Item " + item.id);
+    title.title = item.name || "";
+    const sub = document.createElement("div"); sub.className = "card-sub";
+    sub.textContent = "by " + (item.creator_name || "unknown creator");
+    if (item.creator_verified) {
+      const v = document.createElement("span"); v.className = "verified"; v.textContent = "  ✓ Verified";
+      sub.appendChild(v);
+    }
+    if (item.brand) {
+      const br = document.createElement("span"); br.className = "badge brand"; br.textContent = "BRAND";
+      sub.appendChild(br);
+    }
+    const rarity = document.createElement("div");
+    rarity.className = "rarity r-" + meta.rarity; rarity.textContent = meta.rarityLabel;
+    const claim = document.createElement("div"); claim.className = "claim";
+    claim.textContent = item.claim_method || item.description || "Claim method not stated — open the item page.";
+    if (item.description) claim.title = item.description;
+
+    const stockRow = document.createElement("div"); stockRow.className = "stock-row";
+    const stockText = document.createElement("div"); stockText.className = "stock-text";
+    const rem = item.units_remaining, tot = item.total_quantity;
+    stockText.textContent = rem === null || rem === undefined ? "Stock ?" : "Stock " + abbreviate(rem);
+    if (tot !== null && tot !== undefined) {
+      const sm = document.createElement("small"); sm.textContent = " / " + abbreviate(tot) + " left";
+      stockText.appendChild(sm);
+    }
+    const bar = document.createElement("div"); bar.className = "bar" + (meta.badgeClass === "low" ? " low" : meta.badgeClass === "out" ? " out" : "");
+    const fill = document.createElement("div"); fill.className = "fill";
+    const pct = (tot && rem !== null && rem !== undefined) ? Math.max(0, Math.min(100, (rem / tot) * 100)) : (rem === 0 ? 0 : 100);
+    fill.style.width = pct + "%";
+    bar.appendChild(fill);
+    stockRow.append(stockText, bar);
+    main.append(title, sub, rarity, claim, stockRow);
+
+    /* actions */
+    const actions = document.createElement("div"); actions.className = "card-actions";
+    const freeBtn = studButton("theme-cash", "tag", "FREE", true);
+    freeBtn.title = "Open catalog page";
+    freeBtn.addEventListener("click", (e) => { floatFeedback(freeBtn, "Opening…", "#B4FF3C"); window.open(item.catalog_url, "_blank", "noopener"); });
+    actions.appendChild(freeBtn);
+    if (item.game_url) {
+      const gameBtn = studButton("theme-blue", "play", "Play game", true);
+      gameBtn.addEventListener("click", () => { floatFeedback(gameBtn, "Joining…", "#FFE27A"); window.open(item.game_url, "_blank", "noopener"); });
+      actions.appendChild(gameBtn);
+    } else {
+      const noGame = studButton("theme-gray", "xeye", "No game link", true);
+      noGame.disabled = true;
+      noGame.title = "This catalog payload carries no rootPlaceId — the experience is handed out in-game via dev APIs";
+      actions.appendChild(noGame);
+    }
+    const claimBtn = studButton("theme-yellow", "scroll", "How to claim", true);
+    claimBtn.addEventListener("click", () => {
+      const open = card.classList.toggle("open");
+      claimBtn.querySelector("span:last-child").textContent = open ? "Hide" : "How to claim";
+      floatFeedback(claimBtn, open ? item.claim_method ? "Follow steps in-game" : "No steps listed" : "Claim steps", "#FFD23F");
+    });
+    actions.appendChild(claimBtn);
+
+    /* status sticker badge (UI.NotifBadge / Pill equivalent) */
+    const badge = document.createElement("span");
+    badge.className = "badge " + meta.badgeClass;
+    badge.textContent = meta.badge;
+
+    card.append(slot, main, actions, badge);
+    list.appendChild(card);
+  });
+}
+
+/* ---------------- data loading ---------------- */
+async function fetchJSON(url, opts) {
+  const res = await fetch(url, opts);
+  if (!res.ok) throw new Error("HTTP " + res.status + " " + url);
+  return res.json();
+}
+async function loadItems() {
+  const list = $("#cardList");
+  try {
+    const data = await fetchJSON("/api/items?tab=" + encodeURIComponent(state.tab) + "&limit=250");
+    state.items = data.items || [];
+    state.backendDown = false;
+  } catch (e) {
+    state.items = []; state.backendDown = true;
+  }
+  renderCards();
+  return state.items;
+}
+async function loadStats() {
+  try { state.stats = await fetchJSON("/api/stats"); } catch (e) { state.stats = null; }
+  if (state.stats && state.stats.last_poll_at && state.stats.last_poll_at !== state.seenPollAt) {
+    const first = !state.seenPollAt;
+    state.seenPollAt = state.stats.last_poll_at;
+    if (!first && state.tab !== "settings") loadItems();
+  }
+  updateCountdown();
+}
+function loadStatsPanel() {
+  loadStats().then(() => {
+    const el = $("#settingsStats");
+    if (!state.stats) { el.textContent = "Backend unreachable."; return; }
+    const b = state.stats.by_status || {};
+    el.textContent = "Tracked items: " + state.stats.total_items +
+      " (new " + (b.new || 0) + ", active " + (b.active || 0) +
+      ", almost gone " + (b.almost_gone || 0) + ", sold out " + (b.sold_out || 0) +
+      ", ended " + (b.ended || 0) + ") · Watchlist: " + state.stats.watchlist_count +
+      (state.stats.last_poll_at ? " · Last poll " + state.stats.last_poll_at.replace("T", " ").replace("Z", " UTC") : " · Not polled yet");
+  });
+}
+async function loadWatchlist() {
+  try {
+    const data = await fetchJSON("/api/watchlist");
+    state.watchlist = data.items || [];
+  } catch (e) { state.watchlist = []; }
+  renderWatchlist();
+  renderChips();
+}
+function renderWatchlist() {
+  const box = $("#watchlistList");
+  box.replaceChildren();
+  state.watchlist.forEach((w) => {
+    const row = document.createElement("div"); row.className = "wl-row";
+    const nm = document.createElement("span"); nm.className = "nm";
+    nm.textContent = w.creator_name + (w.creator_id ? "  (#" + w.creator_id + ")" : "  (name only)");
+    const rs = document.createElement("span"); rs.className = "rs"; rs.textContent = w.reason || "manual";
+    const del = studButton("theme-red", null, "Remove", true);
+    del.addEventListener("click", async () => {
+      try {
+        await fetchJSON("/api/watchlist/" + encodeURIComponent(w.id), { method: "DELETE" });
+        goodSound(); showBanner("Removed " + w.creator_name);
+        loadWatchlist(); loadStats();
+      } catch (e) { errorSound(); shake(del); showBanner("Could not remove creator", true); }
+    });
+    row.append(nm, rs, del);
+    box.appendChild(row);
+  });
+}
+function renderChips() {
+  const box = $("#creatorChips");
+  box.replaceChildren();
+  state.watchlist.forEach((w) => {
+    const chip = studButton("theme-purple", null, w.creator_name, true);
+    if (state.creator === w.creator_name) chip.style.boxShadow += ", 0 -4px 0 #FFD23F";
+    chip.addEventListener("click", () => {
+      state.creator = state.creator === w.creator_name ? null : w.creator_name;
+      renderChips(); renderCards();
+    });
+    box.appendChild(chip);
+  });
+}
+async function loadSettings() {
+  try {
+    const s = await fetchJSON("/api/settings");
+    $("#intervalInput").value = Math.round(s.poll_interval_minutes || 5);
+    $("#webhookInput").value = s.discord_webhook_url || "";
+  } catch (e) { /* leave placeholders; save will surface the error */ }
+}
+async function pollNow(anchorBtn) {
+  const label = $("#refreshLabel");
+  label.textContent = "Polling…";
+  if (anchorBtn) anchorBtn.disabled = true;
+  try {
+    const summary = await fetchJSON("/api/poll", { method: "POST" });
+    const errs = (summary.errors || []).length;
+    goodSound();
+    floatFeedback(anchorBtn, "Updated!", "#B4FF3C");
+    showBanner("Polled catalog: " + summary.fetched + " fetched, " + summary.inserted + " new, " +
+      summary.brand_new_ids.length + " brand" + (errs ? " (" + errs + " warning(s) in log)" : ""), errs > 0);
+    if (errs && summary.errors[0]) console.warn("[poll]", summary.errors);
+    await Promise.all([loadItems(), loadStats(), loadWatchlist()]);
+  } catch (e) {
+    errorSound(); shake(anchorBtn || $("#refreshBtn"));
+    showBanner("Poll failed — backend unreachable?", true);
+    state.backendDown = true; renderCards();
+  } finally {
+    label.textContent = "Refresh";
+    if (anchorBtn) anchorBtn.disabled = false;
+  }
+}
+async function loadAll() {
+  await Promise.all([loadItems(), loadStats(), loadWatchlist()]);
+}
+
+/* ---------------- countdown pill ---------------- */
+function updateCountdown() {
+  const el = $("#countdown");
+  if (!state.stats) { el.textContent = "--:--"; return; }
+  const interval = (state.stats.poll_interval_minutes || 5) * 60;
+  if (!state.stats.last_poll_at) { el.textContent = duration(interval); return; }
+  const elapsed = (Date.now() - Date.parse(state.stats.last_poll_at)) / 1000;
+  el.textContent = elapsed >= interval ? "due" : duration(interval - elapsed);
+}
+setInterval(updateCountdown, 1000);
+setInterval(() => { if (state.tab !== "settings") loadStats(); }, 20000);
+
+/* ---------------- wiring ---------------- */
+function init() {
+  buildTabs();
+  selectTabSilent("feed");
+  fitWindow();
+  window.addEventListener("resize", fitWindow);
+
+  $("#refreshBtn").addEventListener("click", function () { pollNow(this); });
+  $("#pollNowBtn").addEventListener("click", function () { pollNow(this); loadStatsPanel(); });
+
+  $("#saveSettingsBtn").addEventListener("click", async function () {
+    clickSound();
+    const body = {
+      poll_interval_minutes: parseInt($("#intervalInput").value, 10) || 5,
+      discord_webhook_url: $("#webhookInput").value.trim()
+    };
+    try {
+      await fetchJSON("/api/settings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      goodSound(); floatFeedback(this, "Saved!", "#B4FF3C");
+      $("#settingsMsg").textContent = "Settings saved. New interval applies after the current cycle.";
+      loadStats();
+    } catch (e) { errorSound(); shake(this); $("#settingsMsg").textContent = "Save failed — backend unreachable."; }
+  });
+
+  $("#addWatchlistBtn").addEventListener("click", async function () {
+    clickSound();
+    const name = $("#wlNameInput").value.trim();
+    const idRaw = $("#wlIdInput").value.trim();
+    const body = { creator_name: name || null, creator_id: idRaw ? parseInt(idRaw, 10) : null };
+    if (!body.creator_name && !body.creator_id) { errorSound(); shake(this); showBanner("Enter a creator name or ID", true); return; }
+    try {
+      await fetchJSON("/api/watchlist", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      goodSound(); floatFeedback(this, "Added!", "#E282FF");
+      $("#wlNameInput").value = ""; $("#wlIdInput").value = "";
+      loadWatchlist(); loadStats();
+    } catch (e) { errorSound(); shake(this); showBanner("Could not add creator", true); }
+  });
+
+  $("#exportJsonBtn").addEventListener("click", () => { clickSound(); window.open("/api/export?format=json&tab=all", "_blank"); });
+  $("#exportCsvBtn").addEventListener("click", () => { clickSound(); window.open("/api/export?format=csv&tab=all", "_blank"); });
+
+  const closeBtn = $("#closeBtn"), scaler = $("#scaler"), fab = $("#reopenFab");
+  closeBtn.addEventListener("click", () => {
+    blip(320, 0.06, 0.1);
+    scaler.classList.add("hidden-win");
+    fab.classList.add("show");
+  });
+  fab.addEventListener("click", () => {
+    clickSound();
+    scaler.classList.remove("hidden-win");
+    fab.classList.remove("show");
+    const w = $("#windowEl");
+    w.style.animation = "none"; void w.offsetWidth; w.style.animation = "";
+    fitWindow();
+  });
+
+  loadAll();
+}
+function selectTabSilent(id) {
+  state.tab = id;
+  $$("#tabs .tab-btn").forEach((b) => {
+    const on = b.dataset.tab === id;
+    b.classList.toggle("active", on);
+    b.style.filter = on ? "" : "saturate(.55) brightness(.82)";
+  });
+}
+document.addEventListener("DOMContentLoaded", init);
+</script>
+</body>
+</html>

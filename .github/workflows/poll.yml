@@ -1,0 +1,42 @@
+name: Poll Roblox free Limited UGC
+
+# The catalog search is the whole monitor (one GET per cycle, see
+# src/poller/client.py). GitHub-hosted runners sit at 5-minute granularity
+# minimum, which matches the intended cadence; schedules may be delayed
+# under load. Each run polls once in --once mode and uploads the SQLite
+# DB as an artifact so results survive between runs.
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+    inputs:
+      pages:
+        description: "Search pages (120 items each)"
+        default: "1"
+
+permissions:
+  contents: read
+
+jobs:
+  poll:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Run one poll cycle
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+        run: |
+          PAGES="${{ inputs.pages || '1' }}"
+          python scripts/run_poller.py --once --pages "$PAGES" --db data/ugc_monitor.db
+      - name: Upload SQLite snapshot
+        uses: actions/upload-artifact@v4
+        with:
+          name: ugc-monitor-db-${{ github.run_id }}
+          path: data/ugc_monitor.db
+          if-no-files-found: warn
+          retention-days: 7
